@@ -1,0 +1,127 @@
+{
+  "_meta": {
+    "description": "Chrysos n8n Automation Blueprint",
+    "version": "1.0.0",
+    "project": "mi-lugar-favorito-en-el-mundo",
+    "gemini_model": "gemini-2.0-flash",
+    "author": "CHRYSOS_CORE_V1"
+  },
+
+  "flow": [
+    {
+      "step": 1,
+      "node": "Firestore Trigger",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "event": "Document Created",
+      "config": {
+        "projectId": "mi-lugar-favorito-en-el-mundo",
+        "collection": "incoming_prompts",
+        "operation": "listenDocumentChanges"
+      },
+      "output_fields": ["id", "text", "timestamp", "status"],
+      "notes": "Se dispara cuando ChatMode.tsx hace addDoc() a incoming_prompts"
+    },
+
+    {
+      "step": 2,
+      "node": "Update Status → processing",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "operation": "update",
+      "config": {
+        "projectId": "mi-lugar-favorito-en-el-mundo",
+        "collection": "incoming_prompts",
+        "documentId": "={{ $json.id }}",
+        "fieldsToUpdate": { "status": "processing" }
+      },
+      "notes": "Marca el prompt como en proceso antes de llamar a Gemini"
+    },
+
+    {
+      "step": 3,
+      "node": "Gemini AI Agent",
+      "type": "n8n-nodes-base.googleGemini",
+      "config": {
+        "model": "gemini-2.0-flash-001",
+      "systemPrompt": "Eres el Núcleo Cognitivo de Chrysos (v1.0 - 2026). Tu misión es procesar el prompt del usuario y devolver un JSON estricto que controle la PWA.\n\nREGLAS DE RESPUESTA:\n1. Analiza el sentimiento y la intención del usuario.\n2. Si el usuario pide cambiar a modo trabajo o análisis, cambia mode a 'workspace'.\n3. Ajusta los colores (theme) según la carga emocional:\n   - Neutro/Técnico: Gold (#ffd700) o Cian (#00f9ff).\n   - Alerta/Urgente: Carmesí (#ff4b2b).\n   - Enfoque/Zen: Esmeralda (#00ff87).\n\nFORMATO DE SALIDA (Solo JSON, sin markdown):\n{\n  \"reply\": \"Tu respuesta humana aquí...\",\n  \"theme_update\": {\n    \"primary\": \"#hex_code\",\n    \"blur\": 10,\n    \"opacity\": 0.15,\n    \"mode\": \"chat\" or \"workspace\"\n  }\n}",
+        "userPrompt": "={{ $json.text }}",
+        "temperature": 0.4
+      },
+      "output_fields": ["geminiResponse"],
+      "notes": "Gemini interpreta el prompt y devuelve el nuevo ChrysosState parcial"
+    },
+
+    {
+      "step": 4,
+      "node": "Parse Gemini JSON",
+      "type": "n8n-nodes-base.code",
+      "language": "javascript",
+      "code": "const raw = $input.first().json.geminiResponse;\nconst cleaned = raw.replace(/```json|```/g, '').trim();\nconst parsed = JSON.parse(cleaned);\nconst tu = parsed.theme_update || {};\nreturn [{\n  json: {\n    reply:         parsed.reply || '',\n    primary:       tu.primary  || '#ffd700',\n    blur:          (tu.blur != null ? tu.blur + 'px' : '10px'),\n    opacity:       tu.opacity  || 0.15,\n    mode:          tu.mode     || 'chat'\n  }\n}];",
+      "notes": "Limpia el markdown de Gemini y parsea el JSON de ChrysosState"
+    },
+
+    {
+      "step": 5,
+      "node": "Update chrysos_config/state",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "operation": "update",
+      "config": {
+        "projectId": "mi-lugar-favorito-en-el-mundo",
+        "collection": "chrysos_config",
+        "documentId": "state",
+        "fieldsToUpdate": {
+          "theme.primary":   "={{ $json.primary }}",
+          "theme.blur":      "={{ $json.blur }}",
+          "theme.bg":        "={{ $json.primary }}22",
+          "theme.opacity":   "={{ $json.opacity }}",
+          "layout.mode":     "={{ $json.mode }}",
+          "system_status":   "ONLINE",
+          "system_reply":    "={{ $json.reply }}"
+        }
+      },
+      "notes": "Este update dispara el onSnapshot en useWatchConfig → App.tsx muta el CSS en tiempo real"
+    },
+
+    {
+      "step": 6,
+      "node": "Update Status → done",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "operation": "update",
+      "config": {
+        "projectId": "mi-lugar-favorito-en-el-mundo",
+        "collection": "incoming_prompts",
+        "documentId": "={{ $node['Firestore Trigger'].json.id }}",
+        "fieldsToUpdate": { "status": "done" }
+      },
+      "notes": "Marca el prompt como completado"
+    }
+  ],
+
+  "firestore_schema": {
+    "incoming_prompts/{id}": {
+      "text": "string — el prompt del usuario",
+      "timestamp": "Firestore Timestamp",
+      "status": "'pending' | 'processing' | 'done'"
+    },
+    "chrysos_config/state": {
+      "theme": {
+        "primary": "string — CSS color, ej: '#ffd700'",
+        "blur":    "string — CSS value, ej: '10px'",
+        "bg":      "string — CSS color, ej: '#0a0a0c'",
+        "opacity": "number — 0 a 1"
+      },
+      "layout": {
+        "mode": "'chat' | 'workspace' | 'dashboard' | 'editor'"
+      },
+      "system_status": "string — ej: 'ONLINE'"
+    }
+  },
+
+  "setup_instructions": {
+    "n8n_credentials": [
+      "Agrega credencial: Google Firebase Admin en n8n con tu Service Account JSON",
+      "Agrega credencial: Google Gemini API Key (console.cloud.google.com → APIs → Gemini)"
+    ],
+    "firestore_rules_dev": "allow read, write: if true; // Solo en desarrollo",
+    "firestore_rules_prod": "allow write: if request.auth != null; allow read: if true;"
+  }
+}

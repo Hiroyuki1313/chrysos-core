@@ -1,0 +1,79 @@
+/* ChrysosShell — Glassmorphism Terminal Wrapper */
+
+.chrysos-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Safe-area padding: panel never touches viewport edges */
+  padding: clamp(16px, 4dvh, 48px) clamp(16px, 4vw, 48px);
+  background: var(--bg-dark);
+  box-sizing: border-box;
+}
+
+/* ── Ambient orbs (light bleed effect) ─────────── */
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: drift 12s ease-in-out infinite alternate;
+}
+
+.orb-1 {
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, var(--primary-color), transparent 70%);
+  top: -120px;
+  left: -100px;
+  animation-delay: 0s;
+}
+
+.orb-2 {
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, #7b2fff, transparent 70%);
+  bottom: -100px;
+  right: -80px;
+  animation-delay: -6s;
+}
+
+@keyframes drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(40px, 30px) scale(1.08); }
+}
+
+/* ── Scanlines overlay ──────────────────────────── */
+.scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 3px,
+    rgba(0, 0, 0, 0.08) 3px,
+    rgba(0, 0, 0, 0.08) 4px
+  );
+  z-index: 1;
+}
+
+/* ── Main glass panel ───────────────────────────── */
+.chrysos-shell {
+  position: relative;
+  z-index: 2;
+  /* clamp: never smaller than 320px, never larger than viewport minus padding */
+  width: clamp(320px, 88vw, 960px);
+  height: clamp(400px, 80dvh, 680px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: shell-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes shell-enter {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}

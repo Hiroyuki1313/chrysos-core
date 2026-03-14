@@ -1,0 +1,9 @@
+/**
+ * App.css — Archivo reservado para estilos específicos del componente App.
+ *
+ * ⚠️  NO definas :root ni body aquí — esos tokens viven en index.css
+ *     para evitar colisiones de especificidad.
+ *
+ * Agrega aquí únicamente estilos de transición de nivel de página
+ * o animaciones globales de la shell que no pertenezcan a un componente.
+ */
